@@ -117,6 +117,17 @@ public class LoanCollateralManagement extends AbstractPersistableCustom<Long> {
         return this.isReleased;
     }
 
+    /**
+     * Gives the pledged quantity back to the client. Does nothing if this collateral has already been released.
+     */
+    public void release() {
+        if (this.isReleased) {
+            return;
+        }
+        this.clientCollateralManagement.updateQuantityAfterLoanClosed(this.quantity);
+        this.isReleased = true;
+    }
+
     public LoanCollateralManagementData toCommand() {
         return new LoanCollateralManagementData(this.clientCollateralManagement.getId(), this.getQuantity(), null, null, getId(), null,
                 null, null);
