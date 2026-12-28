@@ -37,11 +37,11 @@ jobs:
 
       # Sets up JDK 25 (zulu) and Gradle, then builds everything with an 8g heap and 2 workers. No tests run here.
       - name: Build Fineract
-        uses: ./.github/actions/setup-and-build-fineract
+        uses: $/.github/actions/setup-and-build-fineract
 
       # From here on the containers share the runner's memory, so Gradle gets less.
       - name: Apply Gradle memory budget
-        uses: ./.github/actions/gradle-memory-budget
+        uses: $/.github/actions/gradle-memory-budget
         with:
           max-heap: '4g'
           workers-max: '2'
@@ -64,9 +64,14 @@ jobs:
       - name: Wait for Fineract to be ready
         run: curl -f -k --retry 60 --retry-all-errors --connect-timeout 30 --retry-delay 30 https://localhost:8443/fineract-provider/actuator/health
 
-      # The class holds exactly 7 tests: the 2 existing ones and our 5 new ones.
+      # The class holds 5 tests: the 2 existing ones and our 3 new ones.
       - name: Run CollectionSheetIntegrationTest
         run: ./gradlew --no-daemon --console=plain :integration-tests:test --tests org.apache.fineract.integrationtests.CollectionSheetIntegrationTest -x checkstyleJmh -x checkstyleMain -x checkstyleTest -x spotlessCheck -x spotlessApply -x spotbugsMain -x spotbugsTest -x javadoc -x javadocJar -x modernizer -x buildJavaSdk
+
+      # Formatting check on the two modules PR 1 changes. Runs even when a test failed.
+      - name: Check formatting with spotless
+        if: ${{ !cancelled() }}
+        run: ./gradlew --no-daemon --console=plain :fineract-provider:spotlessCheck :integration-tests:spotlessCheck
 
       - name: Archive test report
         if: always()
