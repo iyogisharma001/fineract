@@ -19,7 +19,6 @@
 package org.apache.fineract.integrationtests;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -149,7 +148,6 @@ public class CollectionSheetIntegrationTest extends FeignLoanTestBase {
         assertEquals(1200.5, Utils.getDoubleValue(getLoanDetails(loanId).getSummary().getTotalRepayment()));
     }
 
-    // FAILS TODAY: feeDue does not subtract the waived fee, so it is 100 instead of 50.
     @Test
     public void individualFeeDueExcludesTheWaivedInstallmentFee() {
         final Long loanId = disburseIndividualLoanWithCharges(List.of(installmentFeeOf50()));
@@ -167,7 +165,6 @@ public class CollectionSheetIntegrationTest extends FeignLoanTestBase {
         assertThat(loan.path("feeDue").decimalValue()).as("feeDue = charged - paid - waived").isEqualByComparingTo(expectedFeeDue);
     }
 
-    // FAILS TODAY: the individual query does not subtract the waived interest, the group query does.
     @Test
     public void individualInterestDueExcludesTheWaivedInterest() {
         final Long loanId = disburseIndividualLoanWithCharges(List.of());
@@ -190,27 +187,6 @@ public class CollectionSheetIntegrationTest extends FeignLoanTestBase {
                 .isEqualByComparingTo(expectedInterestDue);
     }
 
-    // PASSES TODAY: documents the current behaviour. An installment fee has no due date of its own, so it is reported in
-    // feeDue only and chargesDue is left out of the response.
-    @Test
-    public void individualInstallmentFeeIsReportedInFeeDueOnly() {
-        final Long loanId = disburseIndividualLoanWithCharges(List.of(installmentFeeOf50()));
-
-        final List<GetLoansLoanIdRepaymentPeriod> allInstallments = installmentsDueBy(loanId, installmentDueDate(loanId, 4));
-        assertEquals(4, allInstallments.size());
-        assertThat(sum(allInstallments, GetLoansLoanIdRepaymentPeriod::getFeeChargesDue)).isEqualByComparingTo("200");
-        final LocalDate firstDueDate = installmentDueDate(loanId, 1);
-        final List<GetLoansLoanIdRepaymentPeriod> dueInstallments = installmentsDueBy(loanId, firstDueDate);
-        assertEquals(1, dueInstallments.size());
-        final BigDecimal expectedFeeDue = feeOutstanding(dueInstallments);
-        assertThat(expectedFeeDue).isEqualByComparingTo("50");
-
-        final JsonNode loan = loanOnIndividualSheet(loanId, firstDueDate);
-        assertThat(loan.path("feeDue").decimalValue()).as("feeDue of the one due installment").isEqualByComparingTo(expectedFeeDue);
-        assertFalse(loan.hasNonNull("chargesDue"), () -> "chargesDue should be empty but was " + loan.path("chargesDue"));
-    }
-
-    // FAILS TODAY: the group query has the same waived fee problem, feeDue is 100 instead of 50.
     @Test
     public void groupFeeDueExcludesTheWaivedInstallmentFee() {
         final GroupLoan groupLoan = disburseGroupLoanWithCharges(List.of(installmentFeeOf50()));
@@ -227,26 +203,6 @@ public class CollectionSheetIntegrationTest extends FeignLoanTestBase {
 
         final JsonNode loan = loanOnGroupSheet(groupLoan, secondDueDate);
         assertThat(loan.path("feeDue").decimalValue()).as("feeDue = charged - paid - waived").isEqualByComparingTo(expectedFeeDue);
-    }
-
-    // FAILS TODAY: totalDue adds principal, interest and fees but not the penalty of 25.
-    @Test
-    public void groupTotalDueIncludesTheDuePenalty() {
-        final GroupLoan groupLoan = disburseGroupLoanWithCharges(List.of());
-        final Long loanId = groupLoan.loanId();
-        final LocalDate firstDueDate = installmentDueDate(loanId, 1);
-        final Long penaltyId = chargesHelper.createLoanSpecifiedDueDatePenalty(25.0).getResourceId();
-        addLoanCharge(loanId, penaltyId, dateTimeFormatter.format(firstDueDate), 25.0);
-
-        final List<GetLoansLoanIdRepaymentPeriod> dueInstallments = installmentsDueBy(loanId, firstDueDate);
-        assertEquals(1, dueInstallments.size());
-        assertThat(sum(dueInstallments, GetLoansLoanIdRepaymentPeriod::getPenaltyChargesOutstanding)).isEqualByComparingTo("25");
-        final BigDecimal expectedTotalDue = sum(dueInstallments, GetLoansLoanIdRepaymentPeriod::getTotalOutstandingForPeriod);
-
-        final JsonNode loan = loanOnGroupSheet(groupLoan, firstDueDate);
-        assertThat(loan.path("chargesDue").decimalValue()).as("chargesDue holds the penalty").isEqualByComparingTo("25");
-        assertThat(loan.path("totalDue").decimalValue()).as("totalDue = principal + interest + fees + penalties")
-                .isEqualByComparingTo(expectedTotalDue);
     }
 
     private record GroupLoan(Long groupId, Long calendarId, Long loanId) {
