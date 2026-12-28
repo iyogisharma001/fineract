@@ -64,9 +64,13 @@ jobs:
       - name: Wait for Fineract to be ready
         run: curl -f -k --retry 60 --retry-all-errors --connect-timeout 30 --retry-delay 30 https://localhost:8443/fineract-provider/actuator/health
 
-      # Both tests should fail until the fix is added: 20 and 30 instead of 10.
+      # All five tests should pass with the fix.
       - name: Run LoanCollateralReleaseTest
         run: ./gradlew --no-daemon --console=plain :integration-tests:test --tests org.apache.fineract.integrationtests.LoanCollateralReleaseTest -x checkstyleJmh -x checkstyleMain -x checkstyleTest -x spotlessCheck -x spotlessApply -x spotbugsMain -x spotbugsTest -x javadoc -x javadocJar -x modernizer -x buildJavaSdk
+
+      - name: Run LoanCollateralManagementTest (unit test)
+        if: ${{ !cancelled() }}
+        run: ./gradlew --no-daemon --console=plain :fineract-loan:test --tests org.apache.fineract.portfolio.loanaccount.domain.LoanCollateralManagementTest
 
       # Formatting check on the modules this change touches. Runs even when a test failed.
       - name: Check formatting with spotless
