@@ -18,11 +18,9 @@
  */
 package org.apache.fineract.portfolio.collateralmanagement.service;
 
-import java.math.BigDecimal;
 import lombok.RequiredArgsConstructor;
 import org.apache.fineract.portfolio.collateralmanagement.data.LoanCollateralDeleteRequest;
 import org.apache.fineract.portfolio.collateralmanagement.data.LoanCollateralDeleteResponse;
-import org.apache.fineract.portfolio.collateralmanagement.domain.ClientCollateralManagement;
 import org.apache.fineract.portfolio.collateralmanagement.domain.ClientCollateralManagementRepositoryWrapper;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanCollateralManagement;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanCollateralManagementRepository;
@@ -39,11 +37,8 @@ public class LoanCollateralManagementWriteServiceImpl implements LoanCollateralM
     public LoanCollateralDeleteResponse deleteLoanCollateral(LoanCollateralDeleteRequest request) {
         final Long id = request.getId();
         final LoanCollateralManagement loanCollateralManagement = this.loanCollateralManagementRepository.findById(id).orElseThrow();
-        ClientCollateralManagement clientCollateralManagement = loanCollateralManagement.getClientCollateralManagement();
-        BigDecimal loanQuantity = loanCollateralManagement.getQuantity();
-        BigDecimal clientQuantity = clientCollateralManagement.getQuantity();
-        clientCollateralManagement.updateQuantity(clientQuantity.add(loanQuantity));
-        this.clientCollateralManagementRepositoryWrapper.saveAndFlush(clientCollateralManagement);
+        loanCollateralManagement.release();
+        this.clientCollateralManagementRepositoryWrapper.saveAndFlush(loanCollateralManagement.getClientCollateralManagement());
         this.loanCollateralManagementRepository.deleteById(id);
         return LoanCollateralDeleteResponse.builder().resourceId(id).loanId(request.getLoanId()).build();
     }

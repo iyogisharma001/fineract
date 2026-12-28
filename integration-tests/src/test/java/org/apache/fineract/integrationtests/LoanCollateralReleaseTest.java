@@ -19,13 +19,16 @@
 package org.apache.fineract.integrationtests;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.math.BigDecimal;
 import java.util.List;
+import org.apache.fineract.client.models.PostLoansLoanIdTransactionsRequest;
 import org.apache.fineract.client.models.PostLoansRequestCollateralData;
 import org.apache.fineract.integrationtests.client.feign.FeignLoanTestBase;
 import org.apache.fineract.integrationtests.client.feign.helpers.FeignCollateralHelper;
 import org.apache.fineract.integrationtests.client.feign.modules.LoanRequestBuilders;
+import org.apache.fineract.integrationtests.client.feign.modules.LoanTestData;
 import org.apache.fineract.integrationtests.common.FineractFeignClientHelper;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanStatus;
 import org.junit.jupiter.api.BeforeAll;
@@ -83,6 +86,67 @@ public class LoanCollateralReleaseTest extends FeignLoanTestBase {
         });
     }
 
+    @Test
+    public void collateralIsReturnedOnceWhenRefundWithLinkedInterestRefundClosesLoan() {
+        runAt(TRANSACTION_DATE, () -> {
+            final Long clientId = createClient();
+            final Long clientCollateralId = createOwnedCollateral(clientId);
+            final Long loanProductId = createLoanProduct(create4IProgressive() //
+                    .daysInMonthType(LoanTestData.DaysInMonthType.ACTUAL) //
+                    .daysInYearType(LoanTestData.DaysInYearType.ACTUAL) //
+                    .addSupportedInterestRefundTypesItem(LoanTestData.SupportedInterestRefundTypesItem.MERCHANT_ISSUED_REFUND) //
+                    .recalculationRestFrequencyType(LoanTestData.RecalculationRestFrequencyType.DAILY));
+            final Long loanId = applyAndApproveProgressiveLoan(clientId, loanProductId, DISBURSEMENT_DATE, PRINCIPAL, 9.9, 4,
+                    request -> request.collateral(List.of(pledgeOf(clientCollateralId))));
+            disburseLoan(loanId, DISBURSEMENT_DATE, PRINCIPAL);
+            verifyAvailableQuantity(clientId, clientCollateralId, BigDecimal.ZERO, "after the disbursement");
+
+            makeMerchantIssuedRefund(loanId, LoanRequestBuilders.repayLoan(PRINCIPAL, TRANSACTION_DATE));
+
+            assertTrue(getLoanDetails(loanId).getTransactions().stream().anyMatch(t -> "Interest Refund".equals(t.getType().getValue())),
+                    "The refund should create a linked interest refund");
+            verifyLoanStatus(loanId, LoanStatus.CLOSED_OBLIGATIONS_MET);
+            verifyAvailableQuantity(clientId, clientCollateralId, OWNED_QUANTITY, "after the refund");
+        });
+    }
+
+    @Test
+    public void collateralIsReturnedOnceWhenLoanIsClosedAsRescheduledTwice() {
+        runAt(TRANSACTION_DATE, () -> {
+            final Long clientId = createClient();
+            final Long clientCollateralId = createOwnedCollateral(clientId);
+            final Long loanId = disburseLoanPledgingAllCollateral(clientId, clientCollateralId);
+
+            for (int request = 1; request <= 2; request++) {
+                closeRescheduledLoan(loanId, new PostLoansLoanIdTransactionsRequest().transactionDate(TRANSACTION_DATE)
+                        .dateFormat(LoanTestData.DATETIME_PATTERN).locale(LoanTestData.LOCALE));
+                verifyLoanStatus(loanId, LoanStatus.CLOSED_RESCHEDULE_OUTSTANDING_AMOUNT);
+                verifyAvailableQuantity(clientId, clientCollateralId, OWNED_QUANTITY, "after close as rescheduled request " + request);
+            }
+        });
+    }
+
+    @Test
+    public void collateralIsNotReturnedAgainWhenDeletedAfterLoanIsClosed() {
+        runAt(TRANSACTION_DATE, () -> {
+            final Long clientId = createClient();
+            final Long clientCollateralId = createOwnedCollateral(clientId);
+            final Long loanId = disburseLoanPledgingAllCollateral(clientId, clientCollateralId);
+            final Long loanCollateralId = getLoanDetails(loanId).getCollateral().getFirst().getCollateralId();
+
+            addRepaymentForLoan(loanId, PRINCIPAL, TRANSACTION_DATE);
+            verifyLoanStatus(loanId, LoanStatus.CLOSED_OBLIGATIONS_MET);
+            verifyAvailableQuantity(clientId, clientCollateralId, OWNED_QUANTITY, "after the loan is repaid");
+
+            ok(() -> fineractClient().loanCollateralManagement().deleteLoanCollateral(loanId, loanCollateralId));
+            verifyAvailableQuantity(clientId, clientCollateralId, OWNED_QUANTITY, "after the released collateral is deleted");
+        });
+    }
+
+    private PostLoansRequestCollateralData pledgeOf(final Long clientCollateralId) {
+        return new PostLoansRequestCollateralData().clientCollateralId(clientCollateralId).quantity(OWNED_QUANTITY);
+    }
+
     private Long createOwnedCollateral(final Long clientId) {
         final Long collateralId = collateralHelper.createCollateralProduct().getResourceId();
         final Long clientCollateralId = collateralHelper.createClientCollateral(clientId, collateralId).getResourceId();
@@ -94,7 +158,7 @@ public class LoanCollateralReleaseTest extends FeignLoanTestBase {
     private Long disburseLoanPledgingAllCollateral(final Long clientId, final Long clientCollateralId) {
         final Long loanProductId = createLoanProduct(onePeriod30DaysNoInterest());
         final Long loanId = applyForLoan(LoanRequestBuilders.applyLoan(clientId, loanProductId, DISBURSEMENT_DATE, PRINCIPAL, 1)
-                .collateral(List.of(new PostLoansRequestCollateralData().clientCollateralId(clientCollateralId).quantity(OWNED_QUANTITY))));
+                .collateral(List.of(pledgeOf(clientCollateralId))));
         verifyAvailableQuantity(clientId, clientCollateralId, BigDecimal.ZERO, "after the loan application");
 
         approveLoan(loanId, approveLoanRequest(PRINCIPAL, DISBURSEMENT_DATE));

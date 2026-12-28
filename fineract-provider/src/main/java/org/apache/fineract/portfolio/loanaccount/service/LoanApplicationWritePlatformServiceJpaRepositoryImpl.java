@@ -72,7 +72,6 @@ import org.apache.fineract.portfolio.calendar.domain.CalendarRepository;
 import org.apache.fineract.portfolio.calendar.domain.CalendarType;
 import org.apache.fineract.portfolio.calendar.exception.CalendarNotFoundException;
 import org.apache.fineract.portfolio.calendar.service.CalendarReadPlatformService;
-import org.apache.fineract.portfolio.collateralmanagement.domain.ClientCollateralManagement;
 import org.apache.fineract.portfolio.common.domain.PeriodFrequencyType;
 import org.apache.fineract.portfolio.group.exception.GroupMemberNotFoundInGSIMException;
 import org.apache.fineract.portfolio.loanaccount.api.LoanApiConstants;
@@ -523,11 +522,7 @@ public class LoanApplicationWritePlatformServiceJpaRepositoryImpl implements Loa
         // Note: check if releaseAttachedCollaterals method can be used here
         Set<LoanCollateralManagement> loanCollateralManagements = loan.getLoanCollateralManagements();
         for (LoanCollateralManagement loanCollateralManagement : loanCollateralManagements) {
-            BigDecimal quantity = loanCollateralManagement.getQuantity();
-            ClientCollateralManagement clientCollateralManagement = loanCollateralManagement.getClientCollateralManagement();
-            clientCollateralManagement.updateQuantityAfterLoanClosed(quantity);
-            loanCollateralManagement.setIsReleased(true);
-            loanCollateralManagement.setClientCollateralManagement(clientCollateralManagement);
+            loanCollateralManagement.release();
         }
 
         this.loanRepositoryWrapper.delete(loanId);
@@ -896,10 +891,7 @@ public class LoanApplicationWritePlatformServiceJpaRepositoryImpl implements Loa
     private void releaseAttachedCollaterals(Loan loan) {
         Set<LoanCollateralManagement> loanCollateralManagements = loan.getLoanCollateralManagements();
         for (LoanCollateralManagement loanCollateralManagement : loanCollateralManagements) {
-            ClientCollateralManagement clientCollateralManagement = loanCollateralManagement.getClientCollateralManagement();
-            clientCollateralManagement.updateQuantity(clientCollateralManagement.getQuantity().add(loanCollateralManagement.getQuantity()));
-            loanCollateralManagement.setClientCollateralManagement(clientCollateralManagement);
-            loanCollateralManagement.setIsReleased(true);
+            loanCollateralManagement.release();
         }
         loan.updateLoanCollateral(loanCollateralManagements);
     }
