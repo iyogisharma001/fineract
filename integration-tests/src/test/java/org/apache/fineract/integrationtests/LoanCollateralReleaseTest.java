@@ -132,7 +132,7 @@ public class LoanCollateralReleaseTest extends FeignLoanTestBase {
             final Long clientId = createClient();
             final Long clientCollateralId = createOwnedCollateral(clientId);
             final Long loanId = disburseLoanPledgingAllCollateral(clientId, clientCollateralId);
-            final Long loanCollateralId = getLoanDetails(loanId).getCollateral().getFirst().getCollateralId();
+            final Long loanCollateralId = getLoanDetails(loanId).getCollateral().getFirst().getId();
 
             addRepaymentForLoan(loanId, PRINCIPAL, TRANSACTION_DATE);
             verifyLoanStatus(loanId, LoanStatus.CLOSED_OBLIGATIONS_MET);
